@@ -3,6 +3,7 @@
 Small remote MCP server for course experiments with Model Context Protocol
 
 The project exposes custom MCP tools over Streamable HTTP
+
 Current implementation contains a GitHub-related tool that reads recent commits from a public repository
 
 ## Current tools
