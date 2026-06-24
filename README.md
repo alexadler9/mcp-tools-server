@@ -30,11 +30,47 @@ Example input:
 
 The tool calls the public GitHub REST API and returns a short text summary with commit SHA, message, author, date and URL
 
+### `start_price_watch`
+
+Starts periodic price monitoring for a market symbol and stores snapshots in JSON
+
+Input:
+
+* `symbol` — market symbol, for example BTCUSDT
+* `intervalSeconds` — collection interval in seconds, from 10 to 3600
+
+### `get_price_watch_summary`
+
+Returns an aggregated summary for collected price snapshots
+
+Summary includes:
+
+* snapshots count
+* first and last price
+* min and max price
+* average price
+* absolute and percentage change
+* recent snapshots
+
+### `stop_price_watch`
+
+Stops periodic price monitoring for a market symbol and removes stored watch state
+
 ### `echo`
 
 Simple test tool that returns the input text back to the client
 
 Used to verify that MCP tool calls work
+
+## Storage
+
+Price watch data is stored locally in:
+
+```text
+storage/price-watch-state.json
+```
+
+The file is created at runtime and is not committed to Git
 
 ## Endpoints
 
@@ -120,4 +156,5 @@ Current limitations:
 * only public GitHub repositories are supported;
 * GitHub requests are unauthenticated;
 * unauthenticated GitHub API rate limits apply;
-* the server currently exposes read-only tools only.
+* the server currently exposes read-only tools only;
+* the price watcher uses an in-process setInterval scheduler and JSON file storage. Locally it works while the Node.js process is running.
