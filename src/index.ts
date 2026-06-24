@@ -3,6 +3,13 @@ import { randomUUID } from "node:crypto";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { z } from "zod";
+import {
+  getRunningPriceWatchSymbols,
+  restorePriceWatchSchedulers,
+  startPriceWatch,
+  stopPriceWatch,
+} from "./priceWatchScheduler.js";
+import { getPriceWatchSummary } from "./priceWatchSummary.js";
 
 type GitHubCommit = {
   sha: string;
@@ -125,6 +132,89 @@ function createMcpServer(): McpServer {
       };
     },
   );
+  
+   server.registerTool(
+    "start_price_watch",
+    {
+      title: "Start Price Watch",
+      description: "Starts periodic price monitoring for a market symbol and stores snapshots in JSON",
+      inputSchema: {
+        symbol: z.string().describe("Market symbol, for example BTCUSDT"),
+        intervalSeconds: z.number()
+          .int()
+          .min(10)
+          .max(3600)
+          .describe("Collection interval in seconds, from 10 to 3600"),
+      },
+    },
+    async ({ symbol, intervalSeconds }) => {
+      const result = await startPriceWatch({
+        symbol,
+        intervalSeconds,
+      });
+
+      return {
+        content: [
+          {
+            type: "text",
+            text: [
+              result.message,
+              result.firstSnapshot
+                ? `First snapshot: ${result.firstSnapshot.symbol} = ${result.firstSnapshot.price} at ${result.firstSnapshot.checkedAt}`
+                : undefined,
+              `Running watches: ${getRunningPriceWatchSymbols().join(", ") || "none"}`,
+            ].filter(Boolean).join("\n"),
+          },
+        ],
+      };
+    },
+  );
+
+  server.registerTool(
+    "get_price_watch_summary",
+    {
+      title: "Get Price Watch Summary",
+      description: "Returns aggregated summary for collected price snapshots",
+      inputSchema: {
+        symbol: z.string().describe("Market symbol, for example BTCUSDT"),
+      },
+    },
+    async ({ symbol }) => {
+      const result = await getPriceWatchSummary(symbol);
+
+      return {
+        content: [
+          {
+            type: "text",
+            text: result.summaryText,
+          },
+        ],
+      };
+    },
+  );
+
+  server.registerTool(
+    "stop_price_watch",
+    {
+      title: "Stop Price Watch",
+      description: "Stops periodic price monitoring and removes stored watch state",
+      inputSchema: {
+        symbol: z.string().describe("Market symbol, for example BTCUSDT"),
+      },
+    },
+    async ({ symbol }) => {
+      const result = await stopPriceWatch(symbol);
+
+      return {
+        content: [
+          {
+            type: "text",
+            text: result.message,
+          },
+        ],
+      };
+    },
+  );
 
   return server;
 }
@@ -133,7 +223,13 @@ app.get("/", (_req, res) => {
   res.json({
     service: "mcp-tools-server",
     status: "ok",
-    tools: ["echo", "get_recent_commits"],
+	tools: [
+	  "echo",
+	  "get_recent_commits",
+	  "start_price_watch",
+	  "get_price_watch_summary",
+	  "stop_price_watch",
+	],
   });
 });
 
@@ -157,4 +253,12 @@ const port = Number(process.env.PORT ?? 3000);
 
 app.listen(port, "0.0.0.0", () => {
   console.log(`mcp-tools-server is running on port ${port}`);
+
+  restorePriceWatchSchedulers()
+    .then((count) => {
+      console.log(`[price-watch] restored watches: ${count}`);
+    })
+    .catch((error) => {
+      console.error("[price-watch] failed to restore watches", error);
+    });
 });
