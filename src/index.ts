@@ -10,6 +10,9 @@ import {
   stopPriceWatch,
 } from "./priceWatchScheduler.js";
 import { getPriceWatchSummary } from "./priceWatchSummary.js";
+import { searchRecentCommits } from "./pipelineCommitSearch.js";
+import { summarizeText } from "./pipelineTextSummary.js";
+import { saveNoteToFile } from "./pipelineNoteStorage.js";
 
 type GitHubCommit = {
   sha: string;
@@ -215,6 +218,99 @@ function createMcpServer(): McpServer {
       };
     },
   );
+  
+    server.registerTool(
+    "search_recent_commits",
+    {
+      title: "Search Recent Commits",
+      description: "Searches recent commits for a public GitHub repository.",
+      inputSchema: {
+        owner: z.string().describe("Repository owner, for example JetBrains"),
+        repo: z.string().describe("Repository name, for example kotlin"),
+        limit: z.number()
+          .int()
+          .min(1)
+          .max(20)
+          .describe("Number of commits to fetch, from 1 to 20"),
+      },
+    },
+    async ({ owner, repo, limit }) => {
+      const result = await searchRecentCommits({
+        owner,
+        repo,
+        limit,
+      });
+
+      return {
+        content: [
+          {
+            type: "text",
+            text: result.rawText,
+          },
+        ],
+      };
+    },
+  );
+
+  server.registerTool(
+    "summarize_text",
+    {
+      title: "Summarize Text",
+      description: "Creates a short deterministic summary for provided text.",
+      inputSchema: {
+        title: z.string().describe("Summary title"),
+        sourceText: z.string().describe("Source text to summarize"),
+      },
+    },
+    async ({ title, sourceText }) => {
+      const result = summarizeText({
+        title,
+        sourceText,
+      });
+
+      return {
+        content: [
+          {
+            type: "text",
+            text: result.summaryText,
+          },
+        ],
+      };
+    },
+  );
+
+  server.registerTool(
+    "save_note_to_file",
+    {
+      title: "Save Note To File",
+      description: "Saves provided note content to a Markdown file.",
+      inputSchema: {
+        title: z.string().describe("Note title used for file name"),
+        content: z.string().describe("Markdown content to save"),
+      },
+    },
+    async ({ title, content }) => {
+      const result = await saveNoteToFile({
+        title,
+        content,
+      });
+
+      return {
+        content: [
+          {
+            type: "text",
+            text: [
+              "Note saved successfully.",
+              `File path: ${result.filePath}`,
+              "",
+              "Saved content:",
+              result.content,
+            ].join("\n"),
+          },
+        ],
+      };
+    },
+  );
 
   return server;
 }
@@ -229,6 +325,9 @@ app.get("/", (_req, res) => {
 	  "start_price_watch",
 	  "get_price_watch_summary",
 	  "stop_price_watch",
+	  "search_recent_commits",
+	  "summarize_text",
+	  "save_note_to_file",
 	],
   });
 });
